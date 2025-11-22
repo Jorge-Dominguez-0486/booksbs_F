@@ -1,0 +1,196 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Confirmar Pedido</title>
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=2.6"> 
+    <style>
+        .payment-option {
+            transition: all 0.3s ease; opacity: 0.6; border: 2px solid #ccc; cursor: pointer;
+        }
+        .payment-option.selected {
+            opacity: 1; border-color: #3cb9ff; background-color: #e0f7fa; transform: scale(1.02);
+        }
+        
+        .payment-details-form {
+            background-color: #f9f9f9;
+            padding: 20px;
+            border-radius: 8px;
+            border: 1px solid #ddd;
+            margin-top: 20px;
+            animation: fadeIn 0.5s;
+        }
+        .form-row { display: flex; gap: 15px; margin-bottom: 15px; }
+        .form-group { flex: 1; }
+        .form-group label { display: block; margin-bottom: 5px; font-weight: bold; font-size: 0.9rem; }
+        .form-group input { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 5px; }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .hidden { display: none; }
+    </style>
+</head>
+<body class="compra-page">
+
+    <div class="page-container">
+        <header class="main-header">
+            {% if user.is_authenticated %}
+                <div class="header-user-info">
+                    <span class="user-name">Hola, {{ user.first_name|default:user.username }}</span>
+                    <form action="{% url 'logout' %}" method="POST">
+                        {% csrf_token %}
+                        <button type="submit" class="header-logout-btn-mini">Cerrar Sesión</button>
+                    </form>
+                </div>
+            {% endif %}
+            <h1>Confirmar y Pagar</h1>
+        </header>
+
+        <main class="content">
+            
+            <div class="content-back-link">
+                <a href="{% url 'pagina_carrito' %}">&larr; Volver al Carrito</a>
+            </div>
+
+            <div class="checkout-layout">
+                <aside class="order-summary">
+                    <h2>Resumen del Pedido</h2>
+                    
+                    <div class="items-scroll" style="max-height: 400px; overflow-y: auto;">
+                        {% for key, item in carrito.carrito.items %}
+                        <div class="order-item">
+                            <img src="{{ item.imagen }}" alt="{{ item.nombre }}" class="order-item-cover">
+                            <div class="order-item-info">
+                                <h3 class="order-item-title">{{ item.nombre }}</h3>
+                                <p class="order-item-price">${{ item.precio }}</p>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    
+                    <div class="order-total" style="border-top: 2px solid #ccc; padding-top: 20px; margin-top: 20px;">
+                        <p style="font-size: 1rem; display: flex; justify-content: space-between; margin-bottom: 5px;">
+                            <span>Subtotal</span>
+                            <span>${{ carrito.obtener_subtotal }}</span>
+                        </p>
+                        <p style="font-size: 1rem; display: flex; justify-content: space-between; margin-bottom: 15px;">
+                            <span>IVA (16%)</span>
+                            <span>${{ carrito.obtener_iva }}</span>
+                        </p>
+                        <p style="font-size: 1.5rem; font-weight: bold; display: flex; justify-content: space-between; color: #27ae60; border-top: 1px solid #eee; padding-top: 10px;">
+                            <span>Total Final</span>
+                            <span>${{ carrito.obtener_total_con_iva }}</span>
+                        </p>
+                    </div>
+                </aside>
+
+                <section class="payment-form">
+                    <form action="{% url 'procesar_carrito_compra' %}" method="POST" id="paymentForm">
+                        {% csrf_token %}
+                        <input type="hidden" name="metodo_pago" id="input_metodo_pago" value="tarjeta">
+                        
+                        <div class="form-section">
+                            <h3>1. Datos del Cliente</h3>
+                            <div class="user-info">
+                                <strong>{{ user.first_name }}</strong>
+                                <span>{{ user.email }}</span>
+                            </div>
+                        </div>
+                        
+                        <div class="form-section">
+                            <h3>2. Método de Pago</h3>
+                            <div class="payment-method">
+                                <div class="payment-option selected" onclick="seleccionarPago('tarjeta', this)">
+                                    💳 Tarjeta de Crédito/Débito
+                                </div>
+                                <div class="payment-option" onclick="seleccionarPago('paypal', this)">
+                                    🅿️ PayPal
+                                </div>
+                            </div>
+
+                            <div id="form-tarjeta" class="payment-details-form">
+                                <h4 style="margin-top:0;">Datos de la Tarjeta</h4>
+                                <div class="form-group" style="margin-bottom: 15px;">
+                                    <label>Nombre del Titular</label>
+                                    <input type="text" placeholder="Como aparece en la tarjeta" required>
+                                </div>
+                                <div class="form-group" style="margin-bottom: 15px;">
+                                    <label>Número de Tarjeta</label>
+                                    <input type="text" placeholder="0000 0000 0000 0000" maxlength="19">
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label>Expiración (MM/AA)</label>
+                                        <input type="text" placeholder="MM/AA" maxlength="5">
+                                    </div>
+                                    <div class="form-group">
+                                        <label>CVV</label>
+                                        <input type="password" placeholder="123" maxlength="3">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div id="form-paypal" class="payment-details-form hidden">
+                                <h4 style="margin-top:0; color: #003087;">Conectar con PayPal</h4>
+                                <p style="font-size: 0.9rem; margin-bottom: 15px;">Inicia sesión para completar tu compra de forma segura.</p>
+                                <div class="form-group" style="margin-bottom: 15px;">
+                                    <label>Correo electrónico de PayPal</label>
+                                    <input type="email" placeholder="ejemplo@correo.com">
+                                </div>
+                                <div class="form-group" style="margin-bottom: 15px;">
+                                    <label>Contraseña</label>
+                                    <input type="password" placeholder="••••••••">
+                                </div>
+                            </div>
+
+                        </div>
+                        
+                        <button type="submit" class="submit-btn">Finalizar Compra</button>
+                    </form>
+                </section>
+            </div>
+        </main>
+
+        <footer class="main-footer">
+            Dominguez Ortiz Jorge Luis 5°J | Construye Aplicaciones Web
+        </footer>
+    </div>
+
+    <script>
+        function seleccionarPago(metodo, elemento) {
+            
+            document.querySelectorAll('.payment-option').forEach(opcion => opcion.classList.remove('selected'));
+            elemento.classList.add('selected');
+            
+            
+            document.getElementById('input_metodo_pago').value = metodo;
+            
+            
+            const formTarjeta = document.getElementById('form-tarjeta');
+            const formPayPal = document.getElementById('form-paypal');
+            const inputsTarjeta = formTarjeta.querySelectorAll('input');
+            const inputsPayPal = formPayPal.querySelectorAll('input');
+
+            if (metodo === 'paypal') {
+                
+                formTarjeta.classList.add('hidden');
+                formPayPal.classList.remove('hidden');
+                
+                
+                inputsTarjeta.forEach(i => i.removeAttribute('required'));
+            } else {
+                
+                formPayPal.classList.add('hidden');
+                formTarjeta.classList.remove('hidden');
+                
+                
+                inputsTarjeta.forEach(i => i.setAttribute('required', 'true'));
+            }
+        }
+    </script>
+</body>
+</html>
